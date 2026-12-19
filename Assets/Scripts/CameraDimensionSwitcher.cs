@@ -1,119 +1,206 @@
+
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+[RequireComponent(typeof(Camera))]
 public class CameraDimensionSwitcher : MonoBehaviour
 {
-    [Header("追従ターゲット（プレイヤーを指定）")]
+    [Header("追従ターゲット")]
     [SerializeField] private Transform playerTarget;
-    [Tooltip("カメラが注視する高さの微調整（プレイヤーの足元が原点の場合は1.0くらい）")]
-    [SerializeField] private Vector3 lookAtOffset = new Vector3(0f, 1.0f, 0f);
+    [SerializeField] private Vector3 lookAtOffset = new Vector3(0f, 1f, 0f);
 
-    [Header("2D（真横）の設定：プレイヤーのローカル座標基準")]
+    [Header("2D（平行投影）の設定")]
     [SerializeField] private Vector3 offset2D = new Vector3(-10f, 1.5f, 0f);
     [SerializeField] private bool rotateWithPlayerIn2D = false;
+    [SerializeField] private float orthoSize2D = 5f;
 
-    [Header("3D（三人称）の設定：プレイヤーのローカル座標基準")]
+    [Header("3D（透視投影）の設定")]
     [SerializeField] private Vector3 offset3D = new Vector3(0f, 3f, -5f);
     [SerializeField] private bool rotateWithPlayerIn3D = true;
+    [SerializeField] private float fieldOfView3D = 60f;
 
-    [Header("切り替えアニメーション設定")]
-    [SerializeField] private float transitionDuration = 0.6f;
-    [SerializeField] private AnimationCurve easeCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
-
-    [Header("カメラ投影設定")]
-    [SerializeField] private bool useOrthographicIn2D = true;
-    [SerializeField] private float orthoSize2D = 5.0f;
-    [SerializeField] private float fieldOfView3D = 60.0f;
+    [Header("切り替え設定")]
+    [SerializeField] private float transitionDuration = 1.5f;
+    [SerializeField]
+    private AnimationCurve easeCurve =
+        AnimationCurve.EaseInOut(0, 0, 1, 1);
 
     [Header("操作キー")]
     [SerializeField] private Key toggleKey = Key.Tab;
 
     private Camera targetCamera;
+
+    // false = 2D、true = 3D
     private bool is3D = false;
-    private float blendFactor = 0f; // 0 = 完全2D, 1 = 完全3D
+
+    // 0 = 完全平行投影、1 = 完全透視投影
+    private float blendFactor = 0f;
+
     private Coroutine transitionCoroutine;
 
-    void Awake()
+    private void Awake()
     {
         targetCamera = GetComponent<Camera>();
-        if (targetCamera == null) targetCamera = Camera.main;
     }
 
-    void Start()
+    private void Start()
     {
         blendFactor = is3D ? 1f : 0f;
-        ApplyProjection(is3D);
+        UpdateProjection();
     }
 
-    void Update()
+    private void Update()
     {
-        if (Keyboard.current != null && Keyboard.current[toggleKey].wasPressedThisFrame)
+        if (Keyboard.current != null &&
+            Keyboard.current[toggleKey].wasPressedThisFrame)
         {
             ToggleDimension();
         }
     }
 
-    void LateUpdate()
+    private void LateUpdate()
     {
-        Vector3 targetCenter = (playerTarget != null ? playerTarget.position : Vector3.zero) + lookAtOffset;
+        if (playerTarget == null) return;
 
-        // 2D時のカメラ位置計算
-        Vector3 worldOffset2D = (rotateWithPlayerIn2D && playerTarget != null)
+        Vector3 targetCenter =
+            playerTarget.position + lookAtOffset;
+
+        // 2Dカメラ位置
+        Vector3 worldOffset2D =
+            rotateWithPlayerIn2D
             ? playerTarget.TransformDirection(offset2D)
             : offset2D;
+
         Vector3 pos2D = targetCenter + worldOffset2D;
 
-        // 3D時のカメラ位置計算（プレイヤーの向きに合わせて背後に回り込む）
-        Vector3 worldOffset3D = (rotateWithPlayerIn3D && playerTarget != null)
+        // 3Dカメラ位置
+        Vector3 worldOffset3D =
+            rotateWithPlayerIn3D
             ? playerTarget.TransformDirection(offset3D)
             : offset3D;
+
         Vector3 pos3D = targetCenter + worldOffset3D;
 
-        // 位置を滑らかに補間
-        transform.position = Vector3.Lerp(pos2D, pos3D, blendFactor);
+        // カメラ位置を補間
+        transform.position =
+            Vector3.Lerp(pos2D, pos3D, blendFactor);
 
-        // 常にプレイヤーの中心（LookAtOffsetの位置）を向くように回転を自動計算
-        Quaternion rot2D = Quaternion.LookRotation(targetCenter - pos2D);
-        Quaternion rot3D = Quaternion.LookRotation(targetCenter - pos3D);
-        transform.rotation = Quaternion.Slerp(rot2D, rot3D, blendFactor);
+        // カメラ回転を補間
+        Quaternion rot2D =
+            Quaternion.LookRotation(targetCenter - pos2D);
+
+        Quaternion rot3D =
+            Quaternion.LookRotation(targetCenter - pos3D);
+
+        transform.rotation =
+            Quaternion.Slerp(rot2D, rot3D, blendFactor);
+
+        // 投影方式を更新
+        UpdateProjection();
     }
 
     public void ToggleDimension()
     {
-        if (transitionCoroutine != null) StopCoroutine(transitionCoroutine);
-        transitionCoroutine = StartCoroutine(TransitionRoutine(!is3D));
+        if (transitionCoroutine != null)
+        {
+            StopCoroutine(transitionCoroutine);
+        }
+
+        is3D = !is3D;
+
+        transitionCoroutine =
+            StartCoroutine(TransitionRoutine(is3D));
     }
 
     private IEnumerator TransitionRoutine(bool to3D)
     {
-        is3D = to3D;
         float startBlend = blendFactor;
         float endBlend = to3D ? 1f : 0f;
 
-        if (to3D) ApplyProjection(true);
-
         float elapsed = 0f;
-        while (elapsed < transitionDuration)
+
+        float duration = Mathf.Max(transitionDuration, 0.01f);
+
+        while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / transitionDuration);
-            blendFactor = Mathf.Lerp(startBlend, endBlend, easeCurve.Evaluate(t));
+
+            float t = Mathf.Clamp01(elapsed / duration);
+
+            float curveValue = easeCurve.Evaluate(t);
+
+            blendFactor = Mathf.Clamp01(
+                Mathf.Lerp(startBlend, endBlend, curveValue)
+            );
+
             yield return null;
         }
 
         blendFactor = endBlend;
-        if (!to3D) ApplyProjection(false);
+
+        UpdateProjection();
+
         transitionCoroutine = null;
     }
 
-    private void ApplyProjection(bool to3D)
+    private void UpdateProjection()
     {
-        if (targetCamera != null && useOrthographicIn2D)
+        if (targetCamera == null) return;
+
+        // 完全2D
+        if (blendFactor <= 0f)
         {
-            targetCamera.orthographic = !to3D;
-            if (to3D) targetCamera.fieldOfView = fieldOfView3D;
-            else targetCamera.orthographicSize = orthoSize2D;
+            targetCamera.orthographicSize = orthoSize2D;
+            targetCamera.orthographic = true;
+            targetCamera.ResetProjectionMatrix();
+            return;
         }
+
+        // 完全3D
+        if (blendFactor >= 1f)
+        {
+            targetCamera.fieldOfView = fieldOfView3D;
+            targetCamera.orthographic = false;
+            targetCamera.ResetProjectionMatrix();
+            return;
+        }
+
+        // 切り替え途中は独自の投影行列を使用
+        float aspect = targetCamera.aspect;
+        float near = targetCamera.nearClipPlane;
+        float far = targetCamera.farClipPlane;
+
+        Matrix4x4 orthoMatrix = Matrix4x4.Ortho(
+            -orthoSize2D * aspect,
+            orthoSize2D * aspect,
+            -orthoSize2D,
+            orthoSize2D,
+            near,
+            far
+        );
+
+        Matrix4x4 perspectiveMatrix = Matrix4x4.Perspective(
+            fieldOfView3D,
+            aspect,
+            near,
+            far
+        );
+
+        // 平行投影から透視投影へ徐々に補間
+        Matrix4x4 resultMatrix = new Matrix4x4();
+
+        for (int i = 0; i < 16; i++)
+        {
+            resultMatrix[i] = Mathf.Lerp(
+                orthoMatrix[i],
+                perspectiveMatrix[i],
+                blendFactor
+            );
+        }
+
+        // カスタム投影行列を適用
+        targetCamera.orthographic = false;
+        targetCamera.projectionMatrix = resultMatrix;
     }
 }
