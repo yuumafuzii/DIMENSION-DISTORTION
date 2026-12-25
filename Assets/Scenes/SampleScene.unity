@@ -271,10 +271,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CameraDimensionSwitcher
   playerTarget: {fileID: 1693481354}
   lookAtOffset: {x: 0, y: 1, z: 0}
-  offset2D: {x: 0, y: 1.5, z: -10}
+  offset2D: {x: 0, y: 0, z: -10}
   rotateWithPlayerIn2D: 0
+  orthoSize2D: 5
   offset3D: {x: -5, y: 3, z: 0}
   rotateWithPlayerIn3D: 1
+  fieldOfView3D: 60
   transitionDuration: 1
   easeCurve:
     serializedVersion: 2
@@ -300,10 +302,9 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  useOrthographicIn2D: 1
-  orthoSize2D: 5
-  fieldOfView3D: 60
   toggleKey: 3
+  rotationAngle: -90
+  rotationAxis: {x: 0, y: 1, z: 0}
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
